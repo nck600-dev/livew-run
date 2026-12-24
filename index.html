@@ -227,7 +227,10 @@
     <div class="stage">
       <canvas id="preview" width="810" height="1080"></canvas>
     </div>
-    <p class="stage-hint" id="stageHint">拖曳照片移動位置，滾輪或雙指縮放。</p>
+    <div class="btn-row" style="justify-content:center;margin-top:10px">
+      <button class="btn primary" id="playAnim">▶ 播放動畫</button>
+    </div>
+    <p class="stage-hint" id="stageHint">拖曳照片移動位置，滾輪或雙指縮放。月報按播放：一趟一趟路線疊上去，數字跟著累積。</p>
     <p id="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -350,7 +353,7 @@
         <button class="chip" data-month-filter="run" aria-pressed="false">只跑步</button>
         <button class="chip" data-month-filter="ride" aria-pressed="false">只騎車</button>
       </div>
-      <p class="note">月報會抓該月每一趟跑步／騎車，把全部路線疊在同一張圖上（跑步、騎車不同色，疊越多越亮），總距離／次數／時間／爬升自動加總。月份在上方月報表單選。</p>
+      <p class="note">月報會抓該月每一趟跑步／騎車，依日期一趟一趟把路線增加疊上去（跑步、騎車不同色），累積距離／次數／日期跟著跳，最後全疊滿顯示總量。按預覽下方「播放動畫」直接看，存影片就是這段。月份在上方月報表單選。</p>
       <p class="note">token 只存在這台裝置的瀏覽器（localStorage），不會上傳到任何伺服器；讀紀錄時直接向 Strava 查詢。還沒有 token？到 <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Strava API 設定頁</a> 建立應用程式，複製「Your Access Token」貼上。資料只供本人使用。Powered by Strava。</p>
       <p class="strava-msg hidden" id="stravaMsg" role="status" aria-live="polite"></p>
       <div class="activity-list" id="stravaList"></div>
@@ -422,7 +425,7 @@
 </main>
 
 <footer>
-  Live W 守護 · 跑圖工坊。PNG 以 1080px 寬輸出（3:4 為 1080×1440、9:16 為 1080×1920）；影片約 4 秒，路線會邊跑邊畫、數字跟著跳，格式依瀏覽器支援為 MP4 或 WebM。<br>
+  Live W 守護 · 跑圖工坊。PNG 以 1080px 寬輸出（3:4 為 1080×1440、9:16 為 1080×1920）；月報影片一趟一趟把路線疊上去、累積距離／次數／日期跟著跳，結尾停留完整疊加圖與總量；每日影片路線邊跑邊畫，格式依瀏覽器支援為 MP4 或 WebM。<br>
   Strava 可登入匯入或貼自己的 access token（只存本機）；Garmin／Coros 先手動輸入，或匯出 GPX 上傳，一樣能畫路線。Powered by Strava。
 </footer>
 
@@ -468,7 +471,7 @@ var state = {
   photoZoom: 1, photoX: 0, photoY: 0,
   overlay: 0.35, blur: 0,
   route: DEMO_ROUTE, routeSource: "demo", routeAbsolute: false, routeWidth: 1,
-  monthRoutes: [], monthActs: [], monthFilter: "all", monthLabel: "",
+  monthRoutes: [], monthActs: [], monthTimeline: [], monthFilter: "all", monthLabel: "",
   drawingRoute: false
 };
 
@@ -508,7 +511,7 @@ function fmtPace(secPerKm){
 function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
 function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
 
-function currentData(){
+function currentData(anim){
   if (state.mode === "daily"){
     var dist = num("dDist");
     var sec = num("dH") * 3600 + num("dM") * 60 + num("dS");
@@ -535,12 +538,20 @@ function currentData(){
   var mSec = num("mH") * 3600 + num("mM") * 60 + num("mS");
   var mv = $("mMonth").value, mDate = "";
   if (mv){ var mp = mv.split("-"); mDate = mp[0] + " 年 " + (+mp[1]) + " 月"; }
+  var mCount = Math.round(num("mCount")), mLongest = num("mLongest"), mElev = num("mElev");
+  /* 月報動畫：數字一趟一趟累積，不是一開始就總量 */
+  if (anim != null && anim < 1 && state.monthTimeline.length){
+    var mf = monthFrame(anim);
+    mDist = mf.dist; mSec = mf.sec; mCount = mf.count;
+    mLongest = mf.longest; mElev = mf.elev;
+    if (mf.dateStr) mDate = mf.dateStr;
+  }
   var mStats = [];
-  if (num("mCount") > 0) mStats.push({ label:"活動次數", value: Math.round(num("mCount")) + " 次" });
+  if (mCount > 0) mStats.push({ label:"活動次數", value: mCount + " 次" });
   if (mSec > 0) mStats.push({ label:"總時間", value: fmtDuration(mSec) });
   if (mDist > 0 && mSec > 0) mStats.push({ label:"平均配速", value: fmtPace(mSec / mDist) + " /km" });
-  if (num("mLongest") > 0) mStats.push({ label:"最長一次", value: fmtDist(num("mLongest")) + " km" });
-  if (num("mElev") > 0) mStats.push({ label:"總爬升", value: Math.round(num("mElev")) + " m" });
+  if (mLongest > 0) mStats.push({ label:"最長一次", value: fmtDist(mLongest) + " km" });
+  if (mElev > 0) mStats.push({ label:"總爬升", value: Math.round(mElev) + " m" });
   return {
     title: $("mTitle").value.trim() || "月報",
     dateStr: mDate, dist: mDist, sec: mSec,
@@ -738,10 +749,56 @@ function monthRoutesFiltered(){
     return state.monthFilter === "all" || r.type === state.monthFilter;
   });
 }
+function monthTimelineFiltered(){
+  return state.monthTimeline.filter(function(r){
+    return state.monthFilter === "all" || r.type === state.monthFilter;
+  });
+}
+/* 月報動畫一幀：依日期逐趟增加。progress 0..1 平均分給每一趟；
+   每趟前 70% 時間畫出這趟路線、數字累積上去，後 30% 停留，再換下一趟。 */
+function monthFrame(progress){
+  var tl = monthTimelineFiltered();
+  var N = tl.length;
+  var f = { entries: tl, total: N, completed: 0, current: -1, currentFrac: 0,
+            count: 0, dist: 0, sec: 0, elev: 0, longest: 0, dateStr: "" };
+  if (!N) return f;
+  var p = clamp(progress, 0, 1);
+  if (p >= 1){
+    f.completed = N; f.count = N;
+    tl.forEach(function(e){
+      f.dist += e.distKm; f.sec += e.sec; f.elev += e.elev;
+      if (e.distKm > f.longest) f.longest = e.distKm;
+    });
+    f.dateStr = tl[N - 1].dateStr;
+    return f;
+  }
+  var scaled = p * N;
+  var idx = Math.min(N - 1, Math.floor(scaled));
+  var frac = scaled - idx;
+  var drawFrac = clamp(frac / 0.7, 0, 1);
+  f.completed = idx; f.current = idx; f.currentFrac = drawFrac;
+  f.count = idx + 1;
+  for (var i = 0; i < idx; i++){
+    f.dist += tl[i].distKm; f.sec += tl[i].sec; f.elev += tl[i].elev;
+    if (tl[i].distKm > f.longest) f.longest = tl[i].distKm;
+  }
+  var cur = tl[idx];
+  f.dist += cur.distKm * easeOut(drawFrac);
+  f.sec += cur.sec * easeOut(drawFrac);
+  f.elev += cur.elev * easeOut(drawFrac);
+  if (cur.distKm > f.longest && drawFrac > 0.5) f.longest = cur.distKm;
+  f.dateStr = cur.dateStr;
+  return f;
+}
+function monthAnimMs(){
+  var n = monthTimelineFiltered().length;
+  if (!n) return 4200;
+  return clamp(n * 550 + 1400, 3600, 16000);
+}
 function drawMonthOverlay(ctx, W, H, box, t, progress){
-  var routes = monthRoutesFiltered();
+  var frame = monthFrame(progress);
+  var routes = frame.entries.filter(function(e){ return e.pts && e.pts.length >= 2; });
   if (!routes.length) return false;
-  /* 全部路線共用同一組正規化座標，等比例放進 box */
   var minX=1,maxX=0,minY=1,maxY=0;
   routes.forEach(function(r){ r.pts.forEach(function(pt){
     minX=Math.min(minX,pt[0]); maxX=Math.max(maxX,pt[0]);
@@ -751,28 +808,40 @@ function drawMonthOverlay(ctx, W, H, box, t, progress){
   var sc=Math.min(box.w/bw, box.h/bh);
   var ox=box.x+(box.w-bw*sc)/2, oy=box.y+(box.h-bh*sc)/2;
   function px(pt){ return [ox+(pt[0]-minX)*sc, oy+(pt[1]-minY)*sc]; }
-  var show = Math.max(1, Math.ceil(routes.length * clamp(progress,0,1)));
   var lw = W * 0.0062 * state.routeWidth;
   ctx.save();
   ctx.lineCap="round"; ctx.lineJoin="round";
-  if (t.dark) ctx.globalCompositeOperation = "lighter"; /* 暗底疊越多越亮 */
-  /* 兩趟：寬的低透明光暈 + 細的主線，半透明疊加成熱區 */
+  if (t.dark) ctx.globalCompositeOperation = "lighter";
+  /* 已完成的每一趟完整疊著；正在進行的這一趟只畫到目前進度 */
   [{w:lw*3.2,a:0.10},{w:lw,a:0.55}].forEach(function(pass){
     ctx.lineWidth = pass.w;
-    for (var i=0;i<show;i++){
-      var r=routes[i];
-      ctx.globalAlpha = pass.a;
-      ctx.strokeStyle = r.type==="ride" ? t.accent2 : t.accent;
+    frame.entries.forEach(function(e, i){
+      if (!e.pts || e.pts.length < 2 || i > frame.completed) return;
+      var isCurrent = (i === frame.current);
+      if (i === frame.completed && !isCurrent && progress < 1) return;
+      var upto = isCurrent ? Math.max(2, Math.ceil(e.pts.length * frame.currentFrac)) : e.pts.length;
+      ctx.globalAlpha = isCurrent ? Math.min(1, pass.a * 1.9) : pass.a;
+      ctx.strokeStyle = e.type==="ride" ? t.accent2 : t.accent;
       ctx.beginPath();
-      r.pts.forEach(function(pt,j){ var q=px(pt); if(j===0)ctx.moveTo(q[0],q[1]); else ctx.lineTo(q[0],q[1]); });
+      for (var j=0;j<upto;j++){ var q=px(e.pts[j]); if(j===0)ctx.moveTo(q[0],q[1]); else ctx.lineTo(q[0],q[1]); }
       ctx.stroke();
-    }
+      if (isCurrent && pass.w === lw){
+        var head = px(e.pts[upto - 1]);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = e.type==="ride" ? t.accent2 : t.accent;
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = lw * 0.5;
+        ctx.beginPath(); ctx.arc(head[0], head[1], lw * 1.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    });
   });
   ctx.restore();
-  /* 圖例（兩種都有才顯示） */
-  var nRun=routes.filter(function(r){return r.type==="run";}).length;
-  var nRide=routes.length-nRun;
-  if (nRun && nRide && progress>=1){
+  /* 圖例：目前已疊上的趟數（結尾＝全部） */
+  var shown = frame.entries.slice(0, frame.count);
+  var nRun=shown.filter(function(r){return r.type==="run";}).length;
+  var nRide=shown.length-nRun;
+  var totalRun=frame.entries.filter(function(r){return r.type==="run";}).length;
+  var totalRide=frame.total-totalRun;
+  if (totalRun && totalRide){
     ctx.save();
     var fs=W*0.026, lx=box.x+W*0.01, ly=box.y+W*0.012;
     ctx.font="600 "+fs+"px "+SANS; ctx.textBaseline="middle";
@@ -789,7 +858,7 @@ function drawMonthOverlay(ctx, W, H, box, t, progress){
 }
 
 function drawRoute(ctx, W, H, box, t, progress){
-  if (state.mode === "monthly" && state.monthRoutes.length){
+  if (state.mode === "monthly" && state.monthTimeline.length){
     if (box.w < W * 0.05 || box.h < W * 0.05) return;
     if (drawMonthOverlay(ctx, W, H, box, t, progress)) return;
   }
@@ -1299,10 +1368,11 @@ var LAYOUT_FN = {
 
 function drawArt(ctx, W, H, anim, layoutId){
   var t = theme();
-  var data = currentData();
+  var data = currentData(anim);
   drawBackground(ctx, W, H, t);
   ctx.save();
-  ctx.globalAlpha = 0.15 + 0.85 * easeOut(clamp(anim * 1.6, 0, 1));
+  ctx.globalAlpha = (state.mode === "monthly" && state.monthTimeline.length)
+    ? 1 : 0.15 + 0.85 * easeOut(clamp(anim * 1.6, 0, 1));
   (LAYOUT_FN[layoutId || state.layout] || layoutFrame)(ctx, W, H, t, data, anim);
   ctx.restore();
 }
@@ -1601,7 +1671,7 @@ $("drawRouteBtn").addEventListener("click", function(){
 });
 $("clearRouteBtn").addEventListener("click", function(){
   state.route = null;
-  state.monthRoutes = []; state.monthActs = [];
+  state.monthRoutes = []; state.monthActs = []; state.monthTimeline = [];
   state.routeSource = "none";
   state.routeAbsolute = false;
   $("routeNote").textContent = "路線已清除。上傳 GPX 或手繪一條新的。";
@@ -1961,39 +2031,56 @@ function fetchStravaMonth(after, before){
   }
   return next();
 }
-/* 全部路線共用同一地理範圍正規化：同一個地方的路線會疊在一起成熱區 */
-function buildMonthRoutes(acts){
-  var decoded = [];
-  acts.forEach(function(act){
-    var poly = act.map && act.map.summary_polyline;
-    if (!poly) return;
-    var raw = decodePolyline(poly);
-    if (raw.length >= 2) decoded.push({ type: act._type, raw: raw });
+/* 全部路線共用同一地理範圍正規化；timeline 依日期排序，每趟一筆（含無 GPS，數字照累積） */
+function buildMonthTimeline(acts){
+  var sorted = acts.slice().sort(function(a, b){
+    return String(a.start_date_local || a.start_date || "").localeCompare(
+           String(b.start_date_local || b.start_date || ""));
   });
-  if (!decoded.length) return [];
-  var latSum = 0, n = 0;
-  decoded.forEach(function(d){ d.raw.forEach(function(pt){ latSum += pt[0]; n++; }); });
-  var kx = Math.cos((latSum / n) * Math.PI / 180);
-  var xs = [], ys = [];
-  decoded.forEach(function(d){ d.raw.forEach(function(pt){ xs.push(pt[1] * kx); ys.push(-pt[0]); }); });
-  /* 用 0.5%~99.5% 分位當範圍，少數遠處雜點不把整圖縮小；超出就夾到邊 */
-  function pct(arr, q){
-    var a = arr.slice().sort(function(x, y){ return x - y; });
-    return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * a.length)))];
-  }
-  var minX = pct(xs, 0.005), maxX = pct(xs, 0.995);
-  var minY = pct(ys, 0.005), maxY = pct(ys, 0.995);
-  var spanX = Math.max(maxX - minX, 1e-9), spanY = Math.max(maxY - minY, 1e-9);
-  return decoded.map(function(d){
-    var step = Math.max(1, Math.floor(d.raw.length / 400));
-    var pts = [];
-    for (var i = 0; i < d.raw.length; i += step){
-      pts.push([clamp((d.raw[i][1] * kx - minX) / spanX, 0, 1),
-                clamp((-d.raw[i][0] - minY) / spanY, 0, 1)]);
+  var decoded = sorted.map(function(act){
+    var poly = act.map && act.map.summary_polyline;
+    var raw = poly ? decodePolyline(poly) : [];
+    return { act: act, raw: raw.length >= 2 ? raw : null };
+  });
+  var withGps = decoded.filter(function(d){ return d.raw; });
+  var kx = 1, minX = 0, minY = 0, spanX = 1, spanY = 1;
+  if (withGps.length){
+    var latSum = 0, n = 0;
+    withGps.forEach(function(d){ d.raw.forEach(function(pt){ latSum += pt[0]; n++; }); });
+    kx = Math.cos((latSum / n) * Math.PI / 180);
+    var xs = [], ys = [];
+    withGps.forEach(function(d){ d.raw.forEach(function(pt){ xs.push(pt[1] * kx); ys.push(-pt[0]); }); });
+    function pct(arr, q){
+      var a = arr.slice().sort(function(x, y){ return x - y; });
+      return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * a.length)))];
     }
-    var last = d.raw[d.raw.length - 1];
-    pts.push([clamp((last[1] * kx - minX) / spanX, 0, 1), clamp((-last[0] - minY) / spanY, 0, 1)]);
-    return { type: d.type, pts: pts };
+    minX = pct(xs, 0.005); minY = pct(ys, 0.005);
+    spanX = Math.max(pct(xs, 0.995) - minX, 1e-9);
+    spanY = Math.max(pct(ys, 0.995) - minY, 1e-9);
+  }
+  return decoded.map(function(d){
+    var act = d.act;
+    var dateRaw = String(act.start_date_local || act.start_date || "").slice(0, 10);
+    var dp = dateRaw.split("-");
+    var dateStr = dp.length === 3 ? (+dp[1]) + " 月 " + (+dp[2]) + " 日" : "";
+    var pts = null;
+    if (d.raw){
+      var step = Math.max(1, Math.floor(d.raw.length / 400));
+      pts = [];
+      for (var i = 0; i < d.raw.length; i += step){
+        pts.push([clamp((d.raw[i][1] * kx - minX) / spanX, 0, 1),
+                  clamp((-d.raw[i][0] - minY) / spanY, 0, 1)]);
+      }
+      var last = d.raw[d.raw.length - 1];
+      pts.push([clamp((last[1] * kx - minX) / spanX, 0, 1),
+                clamp((-last[0] - minY) / spanY, 0, 1)]);
+    }
+    return {
+      type: act._type, pts: pts, dateStr: dateStr,
+      distKm: (act.distance || 0) / 1000,
+      sec: act.moving_time || act.elapsed_time || 0,
+      elev: act.total_elevation_gain || 0
+    };
   });
 }
 /* 依目前類型切換，重算月報總量並重畫疊加圖 */
@@ -2024,7 +2111,7 @@ function applyMonthFilter(){
   var drawn = monthRoutesFiltered().length;
   stravaMsg(state.monthLabel + "共 " + acts.length + " 趟、" + distKm.toFixed(1) + " 公里、" +
     fmtDuration(sec) + (elev ? "、爬升 " + Math.round(elev) + " m" : "") +
-    "，其中 " + drawn + " 趟有 GPS 路線，已全部疊在月報圖上。");
+    "，其中 " + drawn + " 趟有 GPS 路線。按「播放動畫」一趟一趟疊上去，存 PNG 是最後全疊滿。");
 }
 document.querySelectorAll("[data-month-filter]").forEach(function(btn){
   btn.addEventListener("click", function(){
@@ -2063,17 +2150,41 @@ $("stravaMonthly").addEventListener("click", function(){
       stravaMsg(mv + " 在 Strava 裡沒有跑步／騎車紀錄，月報沒有更動。");
       return;
     }
+    acts.sort(function(a, b){
+      return String(a.start_date_local || a.start_date || "").localeCompare(
+             String(b.start_date_local || b.start_date || ""));
+    });
     state.monthActs = acts;
-    state.monthRoutes = buildMonthRoutes(acts);
+    state.monthTimeline = buildMonthTimeline(acts);
+    state.monthRoutes = state.monthTimeline.filter(function(e){ return e.pts; });
     state.monthLabel = y + " 年 " + m + " 月";
     if (state.mode !== "monthly") setMode("monthly");
-    $("routeNote").textContent = "月報疊加圖：" + state.monthRoutes.length +
-      " 趟路線疊在同一張圖（跑步／騎車不同色）。切換上方「月報類型」可只看跑步或騎車。";
+    $("routeNote").textContent = "月報動畫：" + acts.length + " 趟依日期一趟一趟疊上去（" +
+      state.monthRoutes.length + " 趟有 GPS 路線，跑步／騎車不同色）。按預覽下方「播放動畫」看，存影片就是這段。";
     applyMonthFilter();
-    status("整月路線疊加完成。");
+    status("整月抓好了，按播放動畫看一趟一趟疊上去。");
   }).catch(function(err){
     if (!err || !err.handled) stravaError(err);
   }).then(function(){ btn.disabled = false; });
+});
+
+/* ================= 預覽播放動畫 ================= */
+var playRaf = null;
+$("playAnim").addEventListener("click", function(){
+  var btn = this;
+  if (playRaf){ cancelAnimationFrame(playRaf); playRaf = null; btn.textContent = "▶ 播放動畫"; render(); return; }
+  var isMonth = state.mode === "monthly" && state.monthTimeline.length;
+  var DURATION = isMonth ? monthAnimMs() : 3600;
+  var start = null;
+  btn.textContent = "■ 停止";
+  function frame(ts){
+    if (!start) start = ts;
+    var p = clamp((ts - start) / DURATION, 0, 1);
+    drawArt(pctx, preview.width, preview.height, p);
+    if (p < 1){ playRaf = requestAnimationFrame(frame); }
+    else { playRaf = null; btn.textContent = "▶ 再播一次"; drawArt(pctx, preview.width, preview.height, 1); }
+  }
+  playRaf = requestAnimationFrame(frame);
 });
 
 /* ================= 匯出 ================= */
@@ -2133,10 +2244,12 @@ $("saveVideo").addEventListener("click", function(){
     downloadBlob(new Blob(chunks, { type: type }), exportName(ext));
     btn.disabled = false;
     label.textContent = "存影片";
-    status("影片存好了（" + ext.toUpperCase() + "，約 4 秒）。");
+    status("影片存好了（" + ext.toUpperCase() + "，約 " + Math.round(DURATION / 1000) + " 秒）。");
   };
   btn.disabled = true;
-  var DURATION = 4200, ANIM = 3400, start = null;
+  var isMonthVideo = state.mode === "monthly" && state.monthTimeline.length;
+  var ANIM = isMonthVideo ? monthAnimMs() - 1400 : 3400;
+  var DURATION = ANIM + 1400, start = null;
   drawArt(ctx, size[0], size[1], 0);
   rec.start(200);
   function frame(ts){
