@@ -1877,8 +1877,10 @@ function stravaError(err){
     stravaMsg('token 過期或無效了。Strava 的 access token 約 6 小時就過期，請到 <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Strava API 設定頁</a> 複製新的「Your Access Token」，貼上來再讀一次。');
   } else if (err && err.status === 429){
     stravaMsg("Strava 查詢太頻繁被擋下了，等幾分鐘再試。");
+  } else if (err && err.status === 403){
+    stravaMsg("Strava 不給讀活動（403）" + (err.detail ? "：" + err.detail : "") + "。請按「重新登入 Strava」重新同意授權再試；若還是不行，可能是 Strava API 權限限制。");
   } else if (err && err.status){
-    stravaMsg("Strava 回覆錯誤（" + err.status + "），稍後再試一次。");
+    stravaMsg("Strava 回覆錯誤（" + err.status + "）" + (err.detail ? "：" + err.detail : "") + "，稍後再試一次。");
   } else {
     stravaMsg("連不上 Strava，檢查網路後再試一次。");
   }
@@ -1892,14 +1894,26 @@ function fetchStravaActivities(params){
   }
   try { localStorage.setItem(STRAVA_TOKEN_KEY, token); } catch (e) {}
   syncStravaClear();
-  var url = "https://www.strava.com/api/v3/athlete/activities?" + params;
-  return fetch(url, { headers: { "Authorization": "Bearer " + token } }).then(function(res){
-    if (!res.ok){
-      var err = new Error("Strava " + res.status);
-      err.status = res.status;
-      throw err;
-    }
-    return res.json();
+  if (!STRAVA_BACKEND_URL){
+    stravaMsg("登入後端還沒上線，無法讀取 Strava 活動。");
+    return Promise.reject({ handled:true });
+  }
+  var payload = { access_token: token };
+  new URLSearchParams(params).forEach(function(v, k){ payload[k] = +v; });
+  return fetch(STRAVA_BACKEND_URL + "/strava/activities", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }).then(function(res){
+    return res.json().catch(function(){ return null; }).then(function(data){
+      if (!res.ok){
+        var err = new Error("Strava " + res.status);
+        err.status = (data && data.strava_status) || res.status;
+        err.detail = (data && (data.detail || data.error)) || "";
+        throw err;
+      }
+      return data;
+    });
   });
   });
 }
