@@ -204,6 +204,7 @@
   <div class="seg" role="group" aria-label="模式">
     <button id="modeDaily" aria-pressed="true">每日</button>
     <button id="modeMonthly" aria-pressed="false">月報</button>
+    <button id="modeYearly" aria-pressed="false">年度</button>
   </div>
   <div class="seg ratio" role="group" aria-label="比例">
     <button data-ratio="3:4" aria-pressed="true">3:4</button>
@@ -230,7 +231,7 @@
     <div class="btn-row" style="justify-content:center;margin-top:10px">
       <button class="btn primary" id="playAnim">▶ 播放動畫</button>
     </div>
-    <p class="stage-hint" id="stageHint">拖曳照片移動位置，滾輪或雙指縮放。月報按播放：一趟一趟路線疊上去，數字跟著累積。</p>
+    <p class="stage-hint" id="stageHint">拖曳照片移動位置，滾輪或雙指縮放。月報／年度按播放：一趟一趟路線疊上去，數字跟著累積。</p>
     <p id="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -328,6 +329,54 @@
           </div>
         </div>
       </div>
+
+      <div id="yearlyForm" class="hidden">
+        <div class="grid2">
+          <div class="field wide">
+            <label for="yTitle">標題</label>
+            <input type="text" id="yTitle" value="2026 年度跑量" maxlength="24" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="yYear">年份</label>
+            <input type="number" id="yYear" value="2026" min="2000" max="2100" step="1" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="yDist">本年總距離（公里）</label>
+            <input type="number" id="yDist" value="0" min="0" step="0.1" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="yCount">活動次數</label>
+            <input type="number" id="yCount" value="0" min="0" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="yLongest">最長一次（公里，可留空）</label>
+            <input type="number" id="yLongest" value="" min="0" step="0.01" inputmode="decimal" placeholder="例如 42.2">
+          </div>
+          <div class="field">
+            <label>本年總時間（時：分：秒）</label>
+            <div class="time-row">
+              <input type="number" id="yH" value="0" min="0" max="9999" inputmode="numeric" aria-label="小時">
+              <span>:</span>
+              <input type="number" id="yM" value="0" min="0" max="59" inputmode="numeric" aria-label="分鐘">
+              <span>:</span>
+              <input type="number" id="yS" value="0" min="0" max="59" inputmode="numeric" aria-label="秒">
+            </div>
+          </div>
+          <div class="field">
+            <label>平均配速（自動計算）</label>
+            <div class="pace-out"><b id="yPace">--'--"</b><small>/ 公里</small></div>
+          </div>
+          <div class="field">
+            <label for="yElev">本年總爬升（公尺，可留空）</label>
+            <input type="number" id="yElev" value="" min="0" inputmode="numeric" placeholder="例如 12000">
+          </div>
+          <div class="field wide">
+            <label for="yNote">一句話（可留空）</label>
+            <input type="text" id="yNote" value="" maxlength="30" placeholder="例如：一整年，路線疊成一張地圖" autocomplete="off">
+          </div>
+        </div>
+        <p class="note">年度：下方匯入整年 GPX（可多選／zip），每一趟依日期一趟一趟疊上去，公里數往上加。</p>
+      </div>
     </div>
 
     <!-- Strava 匯入 -->
@@ -336,8 +385,10 @@
       <div class="btn-row">
         <label class="btn primary" for="gpxMonthInput" style="cursor:pointer">匯入整月 GPX（可多選）</label>
         <input type="file" id="gpxMonthInput" accept=".gpx,.zip,application/gpx+xml,application/zip" multiple class="hidden">
+        <label class="btn primary" for="gpxYearInput" style="cursor:pointer">匯入整年 GPX（可多選）</label>
+        <input type="file" id="gpxYearInput" accept=".gpx,.zip,application/gpx+xml,application/zip" multiple class="hidden">
       </div>
-      <p class="note">免費版主推這個：一次選整個月全部 GPX（或含多個 GPX 的 .zip），依日期一趟一趟把路線疊上去，總距離／次數／時間／爬升自動算。GPX 從 Zepp、Strava 網頁、Garmin 等匯出都可以，檔案只在這台裝置解析、不上傳。</p>
+      <p class="note">免費版主推這個：一次選整個月或整年全部 GPX（或含多個 GPX 的 .zip），依日期一趟一趟把路線疊上去，總距離／次數／時間／爬升自動算。GPX 從 Zepp、Strava 網頁、Garmin 等匯出都可以，檔案只在這台裝置解析、不上傳。</p>
       <p class="note"><b>Strava 登入提醒：</b>Strava API 已改訂閱制，免費帳戶登入也讀不到活動（會回 403）。有訂閱再用下方登入；沒有訂閱就用上方 GPX 匯入，一樣能做月報疊加。</p>
       <div class="btn-row">
         <button class="btn primary" id="stravaLogin">用 Strava 登入</button>
@@ -351,15 +402,16 @@
       <div class="btn-row" style="margin-top:10px">
         <button class="btn primary" id="stravaLoad">讀取最近紀錄</button>
         <button class="btn" id="stravaMonthly">抓整月路線疊加到月報</button>
+        <button class="btn" id="stravaYearly">抓整年路線疊加到年度</button>
         <button class="chip hidden" id="stravaClear">清除 token</button>
       </div>
       <div class="btn-row" style="margin-top:10px" role="group" aria-label="月報活動類型">
-        <span class="note" style="align-self:center">月報類型</span>
+        <span class="note" style="align-self:center">月報／年度類型</span>
         <button class="chip" data-month-filter="all" aria-pressed="true">跑＋騎</button>
         <button class="chip" data-month-filter="run" aria-pressed="false">只跑步</button>
         <button class="chip" data-month-filter="ride" aria-pressed="false">只騎車</button>
       </div>
-      <p class="note">月報把每一趟跑步／騎車依日期一趟一趟把路線增加疊上去（跑步、騎車不同色），累積距離／次數／日期跟著跳，最後全疊滿顯示總量。按預覽下方「播放動畫」直接看，存影片就是這段。月份在上方月報表單選。</p>
+      <p class="note">月報／年度把每一趟跑步／騎車依日期一趟一趟把路線增加疊上去（跑步、騎車不同色），累積距離／次數／日期跟著跳，最後全疊滿顯示總量。按預覽下方「播放動畫」直接看，存影片就是這段。月份／年份在上方表單選。</p>
       <p class="note">token 只存在這台裝置的瀏覽器（localStorage），不會上傳到任何伺服器；讀紀錄時直接向 Strava 查詢。還沒有 token？到 <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Strava API 設定頁</a> 建立應用程式，複製「Your Access Token」貼上。資料只供本人使用。Powered by Strava。</p>
       <p class="strava-msg hidden" id="stravaMsg" role="status" aria-live="polite"></p>
       <div class="activity-list" id="stravaList"></div>
@@ -374,7 +426,7 @@
         <button class="chip" data-poster-color="mono" aria-pressed="true">黑線疊加</button>
         <button class="chip" data-poster-color="color" aria-pressed="false">跑騎分色</button>
       </div>
-      <p class="note">月報預設「線繭海報」：米白底、整月路線細線一趟一趟疊成線繭，底部公里數跟著跳。</p>
+      <p class="note">月報／年度預設「線繭海報」：米白底、路線細線一趟一趟疊成線繭，底部公里數跟著跳。</p>
     </div>
 
     <!-- 主題色 -->
@@ -437,7 +489,7 @@
 </main>
 
 <footer>
-  Live W 守護 · 跑圖工坊。PNG 以 1080px 寬輸出（3:4 為 1080×1440、9:16 為 1080×1920）；月報影片一趟一趟把路線疊上去、累積距離／次數／日期跟著跳，結尾停留完整疊加圖與總量；每日影片路線邊跑邊畫，格式依瀏覽器支援為 MP4 或 WebM。<br>
+  Live W 守護 · 跑圖工坊。PNG 以 1080px 寬輸出（3:4 為 1080×1440、9:16 為 1080×1920）；月報／年度影片一趟一趟把路線疊上去、累積距離／次數／日期跟著跳，結尾停留完整疊加圖與總量；每日影片路線邊跑邊畫，格式依瀏覽器支援為 MP4 或 WebM。<br>
   免費版用 GPX 匯入（可多選整月、支援 .zip）；Strava API 已改訂閱制，免費帳戶讀不到活動。Powered by Strava。
 </footer>
 
@@ -485,9 +537,13 @@ var state = {
   overlay: 0.35, blur: 0,
   route: DEMO_ROUTE, routeSource: "demo", routeAbsolute: false, routeWidth: 1,
   monthRoutes: [], monthActs: [], monthTimeline: [], monthFilter: "all", monthLabel: "",
+  periodData: { monthly: null, yearly: null },
   drawingRoute: false
 };
 
+function isPeriodMode(){ return state.mode === "monthly" || state.mode === "yearly"; }
+function periodWord(){ return state.mode === "yearly" ? "本年" : "本月"; }
+function periodPrefix(){ return state.mode === "yearly" ? "y" : "m"; }
 function theme(){
   var t = {}, k, base = THEMES[state.theme];
   for (k in base) t[k] = base[k];
@@ -547,11 +603,17 @@ function currentData(anim){
       note: $("dNote").value.trim(), stats: stats, kicker: "DAILY RUN"
     };
   }
-  var mDist = num("mDist");
-  var mSec = num("mH") * 3600 + num("mM") * 60 + num("mS");
-  var mv = $("mMonth").value, mDate = "";
-  if (mv){ var mp = mv.split("-"); mDate = mp[0] + " 年 " + (+mp[1]) + " 月"; }
-  var mCount = Math.round(num("mCount")), mLongest = num("mLongest"), mElev = num("mElev");
+  var pf = periodPrefix();
+  var mDist = num(pf + "Dist");
+  var mSec = num(pf + "H") * 3600 + num(pf + "M") * 60 + num(pf + "S");
+  var mDate = "";
+  if (state.mode === "yearly"){
+    if ($("yYear").value) mDate = $("yYear").value + " 年";
+  } else {
+    var mv = $("mMonth").value;
+    if (mv){ var mp = mv.split("-"); mDate = mp[0] + " 年 " + (+mp[1]) + " 月"; }
+  }
+  var mCount = Math.round(num(pf + "Count")), mLongest = num(pf + "Longest"), mElev = num(pf + "Elev");
   /* 月報動畫：數字一趟一趟累積，不是一開始就總量 */
   if (anim != null && anim < 1 && state.monthTimeline.length){
     var mf = monthFrame(anim);
@@ -566,9 +628,10 @@ function currentData(anim){
   if (mLongest > 0) mStats.push({ label:"最長一次", value: fmtDist(mLongest) + " km" });
   if (mElev > 0) mStats.push({ label:"總爬升", value: Math.round(mElev) + " m" });
   return {
-    title: $("mTitle").value.trim() || "月報",
+    title: $(pf + "Title").value.trim() || (state.mode === "yearly" ? "年度" : "月報"),
     dateStr: mDate, dist: mDist, sec: mSec,
-    note: $("mNote").value.trim(), stats: mStats, kicker: "MONTHLY"
+    note: $(pf + "Note").value.trim(), stats: mStats,
+    kicker: state.mode === "yearly" ? "YEARLY" : "MONTHLY"
   };
 }
 
@@ -806,7 +869,8 @@ function monthFrame(progress){
 function monthAnimMs(){
   var n = monthTimelineFiltered().length;
   if (!n) return 4200;
-  return clamp(n * 550 + 1400, 3600, 16000);
+  var per = n > 120 ? 130 : n > 60 ? 200 : n > 30 ? 340 : 550;
+  return clamp(n * per + 1400, 3600, 30000);
 }
 function drawMonthOverlay(ctx, W, H, box, t, progress){
   var frame = monthFrame(progress);
@@ -871,7 +935,7 @@ function drawMonthOverlay(ctx, W, H, box, t, progress){
 }
 
 function drawRoute(ctx, W, H, box, t, progress){
-  if (state.mode === "monthly" && state.monthTimeline.length){
+  if (isPeriodMode() && state.monthTimeline.length){
     if (box.w < W * 0.05 || box.h < W * 0.05) return;
     if (drawMonthOverlay(ctx, W, H, box, t, progress)) return;
   }
@@ -1066,7 +1130,7 @@ function layoutFrame(ctx, W, H, t, data, anim){
   ctx.fillText("km", pad + numW + W * 0.015, numBase);
   ctx.font = "700 " + W * 0.026 + "px " + SANS;
   ctx.fillStyle = t.sub;
-  ctx.fillText(state.mode === "daily" ? "距離" : "本月總距離", pad, bandY + W * 0.048);
+  ctx.fillText(state.mode === "daily" ? "距離" : periodWord() + "總距離", pad, bandY + W * 0.048);
 
   drawStatsRow(ctx, W, data.stats.slice(0, 4), pad, bandY + bandH - W * 0.085, W - pad * 2, t, "left");
   drawBrand(ctx, W, H, t, W - pad, bandY + W * 0.055, "right");
@@ -1244,7 +1308,7 @@ function layoutRoute(ctx, W, H, t, data, anim){
   ctx.fillText("km", pad + numW + W * 0.014, panelY + panelH * 0.55);
   ctx.font = "700 " + W * 0.026 + "px " + SANS;
   ctx.fillStyle = t.sub;
-  ctx.fillText(state.mode === "daily" ? "距離" : "本月總距離", pad, panelY + panelH * 0.55 - rNumSize * 0.95);
+  ctx.fillText(state.mode === "daily" ? "距離" : periodWord() + "總距離", pad, panelY + panelH * 0.55 - rNumSize * 0.95);
   if (data.note){
     ctx.font = "700 " + W * 0.032 + "px " + SANS;
     ctx.fillStyle = t.ink;
@@ -1353,7 +1417,7 @@ function layoutTicket(ctx, W, H, t, data, anim){
   ctx.fillText("km", pad + numW + W * 0.014, stubY + stubH * 0.5);
   ctx.font = "700 " + W * 0.026 + "px " + SANS;
   ctx.fillStyle = t.sub;
-  ctx.fillText(state.mode === "daily" ? "距離 DISTANCE" : "本月總距離 TOTAL", pad, stubY + stubH * 0.5 - tNumSize * 0.95);
+  ctx.fillText(state.mode === "daily" ? "距離 DISTANCE" : periodWord() + "總距離 TOTAL", pad, stubY + stubH * 0.5 - tNumSize * 0.95);
   if (data.note){
     ctx.font = "700 " + W * 0.032 + "px " + SANS;
     ctx.fillStyle = t.ink;
@@ -1384,7 +1448,7 @@ function drawPosterRoutes(ctx, W, H, box, anim){
     if (state.posterColor !== "color") return "#141310";
     return type === "ride" ? "#24587a" : "#a52a1c";
   }
-  if (state.mode === "monthly" && state.monthTimeline.length){
+  if (isPeriodMode() && state.monthTimeline.length){
     var frame = monthFrame(anim);
     var routes = frame.entries.filter(function(e){ return e.pts && e.pts.length >= 2; });
     if (routes.length){
@@ -1428,11 +1492,16 @@ function layoutPoster(ctx, W, H, t, data, anim){
   ctx.fillStyle = "#ece7db"; ctx.fillRect(0, 0, W, H);
   var pad = W * 0.055;
   var year = "", mon = "";
-  var mv = state.mode === "monthly" ? $("mMonth").value : $("dDate").value;
-  if (mv){
-    var parts = mv.split("-");
-    year = parts[0];
-    mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+parts[1]||1)-1];
+  if (state.mode === "yearly"){
+    year = $("yYear").value || "";
+    mon = "ALL YEAR";
+  } else {
+    var mv = state.mode === "monthly" ? $("mMonth").value : $("dDate").value;
+    if (mv){
+      var parts = mv.split("-");
+      year = parts[0];
+      mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+parts[1]||1)-1];
+    }
   }
   ctx.fillStyle = "#141310"; ctx.textBaseline = "alphabetic";
   ctx.font = "900 " + W * 0.042 + "px \"Archivo Black\",\"Barlow Condensed\",sans-serif";
@@ -1441,7 +1510,7 @@ function layoutPoster(ctx, W, H, t, data, anim){
   var numZoneH = H * 0.20;
   drawPosterRoutes(ctx, W, H,
     { x: W*0.045, y: H*0.075, w: W*0.91, h: H - numZoneH - H*0.085 }, anim);
-  var dist = (state.mode === "monthly" && state.monthTimeline.length)
+  var dist = (isPeriodMode() && state.monthTimeline.length)
     ? data.dist : data.dist * easeOut(clamp(anim,0,1));
   var numTxt = dist >= 20 ? String(Math.round(dist)) : fmtDist(Math.round(dist*10)/10);
   var baseY = H - H * 0.035;
@@ -1468,7 +1537,7 @@ function drawArt(ctx, W, H, anim, layoutId){
   var lid = layoutId || state.layout;
   if (lid !== "poster") drawBackground(ctx, W, H, t);
   ctx.save();
-  ctx.globalAlpha = (state.mode === "monthly" && state.monthTimeline.length)
+  ctx.globalAlpha = (isPeriodMode() && state.monthTimeline.length)
     ? 1 : 0.15 + 0.85 * easeOut(clamp(anim * 1.6, 0, 1));
   (LAYOUT_FN[lid] || layoutFrame)(ctx, W, H, t, data, anim);
   ctx.restore();
@@ -1584,10 +1653,30 @@ $("accentReset").addEventListener("click", function(){
 });
 
 /* 模式與比例 */
+function savePeriod(){
+  if (state.mode !== "monthly" && state.mode !== "yearly") return;
+  state.periodData[state.mode] = {
+    acts: state.monthActs, timeline: state.monthTimeline,
+    routes: state.monthRoutes, filter: state.monthFilter, label: state.monthLabel
+  };
+}
+function loadPeriod(mode){
+  var d = state.periodData[mode];
+  state.monthActs = d ? d.acts : [];
+  state.monthTimeline = d ? d.timeline : [];
+  state.monthRoutes = d ? d.routes : [];
+  state.monthFilter = d ? d.filter : "all";
+  state.monthLabel = d ? d.label : "";
+  document.querySelectorAll("[data-month-filter]").forEach(function(b){
+    b.setAttribute("aria-pressed", b.getAttribute("data-month-filter") === state.monthFilter ? "true" : "false");
+  });
+}
 function setMode(mode){
+  if (mode !== state.mode){ savePeriod(); }
   state.mode = mode;
+  if (mode === "monthly" || mode === "yearly") loadPeriod(mode);
   if (!state.layoutTouched){
-    state.layout = mode === "monthly" ? "poster" : "frame";
+    state.layout = (mode === "monthly" || mode === "yearly") ? "poster" : "frame";
     var grid = $("layoutGrid");
     if (grid) grid.querySelectorAll(".layout-btn").forEach(function(b){
       b.setAttribute("aria-pressed", b.dataset.layout === state.layout ? "true" : "false");
@@ -1595,12 +1684,15 @@ function setMode(mode){
   }
   $("modeDaily").setAttribute("aria-pressed", mode === "daily" ? "true" : "false");
   $("modeMonthly").setAttribute("aria-pressed", mode === "monthly" ? "true" : "false");
+  $("modeYearly").setAttribute("aria-pressed", mode === "yearly" ? "true" : "false");
   $("dailyForm").classList.toggle("hidden", mode !== "daily");
   $("monthlyForm").classList.toggle("hidden", mode !== "monthly");
+  $("yearlyForm").classList.toggle("hidden", mode !== "yearly");
   refresh();
 }
 $("modeDaily").addEventListener("click", function(){ setMode("daily"); });
 $("modeMonthly").addEventListener("click", function(){ setMode("monthly"); });
+$("modeYearly").addEventListener("click", function(){ setMode("yearly"); });
 
 function setRatio(ratio){
   state.ratio = ratio;
@@ -1621,8 +1713,10 @@ function updatePace(){
   $("dPace").textContent = (dDist > 0 && dSec > 0) ? fmtPace(dSec / dDist) : "--'--\"";
   var mDist = num("mDist"), mSec = num("mH") * 3600 + num("mM") * 60 + num("mS");
   $("mPace").textContent = (mDist > 0 && mSec > 0) ? fmtPace(mSec / mDist) : "--'--\"";
+  var yDist = num("yDist"), ySec = num("yH") * 3600 + num("yM") * 60 + num("yS");
+  $("yPace").textContent = (yDist > 0 && ySec > 0) ? fmtPace(ySec / yDist) : "--'--\"";
 }
-document.querySelectorAll("#dailyForm input, #monthlyForm input").forEach(function(inp){
+document.querySelectorAll("#dailyForm input, #monthlyForm input, #yearlyForm input").forEach(function(inp){
   inp.addEventListener("input", function(){ updatePace(); refresh(); });
 });
 
@@ -1785,7 +1879,7 @@ $("drawRouteBtn").addEventListener("click", function(){
 });
 $("clearRouteBtn").addEventListener("click", function(){
   state.route = null;
-  state.monthRoutes = []; state.monthActs = []; state.monthTimeline = [];
+  state.monthRoutes = []; state.monthActs = []; state.monthTimeline = []; savePeriod();
   state.routeSource = "none";
   state.routeAbsolute = false;
   $("routeNote").textContent = "路線已清除。上傳 GPX 或手繪一條新的。";
@@ -2225,15 +2319,17 @@ function applyMonthFilter(){
     elev += act.total_elevation_gain || 0;
     if (d > longest) longest = d;
   });
-  $("mDist").value = distKm.toFixed(1);
-  $("mCount").value = acts.length;
-  $("mLongest").value = longest ? longest.toFixed(2) : "";
-  $("mElev").value = elev ? Math.round(elev) : "";
-  $("mH").value = Math.floor(sec / 3600);
-  $("mM").value = Math.floor(sec % 3600 / 60);
-  $("mS").value = sec % 60;
+  var pf = periodPrefix();
+  $(pf + "Dist").value = distKm.toFixed(1);
+  $(pf + "Count").value = acts.length;
+  $(pf + "Longest").value = longest ? longest.toFixed(2) : "";
+  $(pf + "Elev").value = elev ? Math.round(elev) : "";
+  $(pf + "H").value = Math.floor(sec / 3600);
+  $(pf + "M").value = Math.floor(sec % 3600 / 60);
+  $(pf + "S").value = sec % 60;
   var kind = state.monthFilter === "run" ? "跑量" : state.monthFilter === "ride" ? "騎量" : "跑騎總量";
-  if (state.monthLabel) $("mTitle").value = state.monthLabel + kind;
+  if (state.monthLabel) $(pf + "Title").value = state.monthLabel + kind;
+  savePeriod();
   updatePace();
   refresh();
   var drawn = monthRoutesFiltered().length;
@@ -2248,56 +2344,67 @@ document.querySelectorAll("[data-month-filter]").forEach(function(btn){
       b.setAttribute("aria-pressed", b === btn ? "true" : "false");
     });
     if (state.monthActs.length){
-      if (state.mode !== "monthly") setMode("monthly");
+      if (!isPeriodMode()) setMode("monthly");
       applyMonthFilter();
     } else {
-      stravaMsg("先匯入整月 GPX（或抓 Strava 整月），完成後就能切換跑步／騎車。");
+      stravaMsg("先匯入整月／整年 GPX（或抓 Strava），完成後就能切換跑步／騎車。");
     }
   });
 });
 
-$("stravaMonthly").addEventListener("click", function(){
-  var btn = this;
-  var mv = $("mMonth").value;
-  if (!mv){
-    var now = new Date();
-    mv = now.getFullYear() + "-" + pad2(now.getMonth() + 1);
-    $("mMonth").value = mv;
+function stravaPeriodFetch(targetMode){
+  var btn = targetMode === "yearly" ? $("stravaYearly") : $("stravaMonthly");
+  var y, m, mv, after, before;
+  if (targetMode === "yearly"){
+    y = parseInt($("yYear").value, 10) || new Date().getFullYear();
+    $("yYear").value = y;
+    mv = y + " 年";
+    after = Math.floor(new Date(y, 0, 1).getTime() / 1000);
+    before = Math.floor(new Date(y + 1, 0, 1).getTime() / 1000);
+  } else {
+    mv = $("mMonth").value;
+    if (!mv){
+      var now = new Date();
+      mv = now.getFullYear() + "-" + pad2(now.getMonth() + 1);
+      $("mMonth").value = mv;
+    }
+    var parts = mv.split("-"); y = +parts[0]; m = +parts[1];
+    after = Math.floor(new Date(y, m - 1, 1).getTime() / 1000);
+    before = Math.floor(new Date(y, m, 1).getTime() / 1000);
   }
-  var parts = mv.split("-"), y = +parts[0], m = +parts[1];
-  var after = Math.floor(new Date(y, m - 1, 1).getTime() / 1000);
-  var before = Math.floor(new Date(y, m, 1).getTime() / 1000);
   btn.disabled = true;
-  stravaMsg("正在抓 " + mv + " 整月的跑步／騎車紀錄…");
+  stravaMsg("正在抓 " + mv + (targetMode === "yearly" ? " 整年" : " 整月") + "的跑步／騎車紀錄…");
   fetchStravaMonth(after, before).then(function(list){
     var acts = list.filter(function(act){
       act._type = monthActType(act);
       return !!act._type;
     });
     if (!acts.length){
-      stravaMsg(mv + " 在 Strava 裡沒有跑步／騎車紀錄，月報沒有更動。");
+      stravaMsg(mv + " 在 Strava 裡沒有跑步／騎車紀錄，沒有更動。");
       return;
     }
     acts.sort(function(a, b){
       return String(a.start_date_local || a.start_date || "").localeCompare(
              String(b.start_date_local || b.start_date || ""));
     });
+    if (state.mode !== targetMode) setMode(targetMode);
     state.monthActs = acts;
     state.monthTimeline = buildMonthTimeline(acts);
     state.monthRoutes = state.monthTimeline.filter(function(e){ return e.pts; });
-    state.monthLabel = y + " 年 " + m + " 月";
-    if (state.mode !== "monthly") setMode("monthly");
-    $("routeNote").textContent = "月報動畫：" + acts.length + " 趟依日期一趟一趟疊上去（" +
+    state.monthLabel = targetMode === "yearly" ? y + " 年度" : y + " 年 " + m + " 月";
+    $("routeNote").textContent = (targetMode === "yearly" ? "年度" : "月報") + "動畫：" + acts.length + " 趟依日期一趟一趟疊上去（" +
       state.monthRoutes.length + " 趟有 GPS 路線，跑步／騎車不同色）。按預覽下方「播放動畫」看，存影片就是這段。";
     applyMonthFilter();
-    status("整月抓好了，按播放動畫看一趟一趟疊上去。");
+    status((targetMode === "yearly" ? "整年" : "整月") + "抓好了，按播放動畫看一趟一趟疊上去。");
   }).catch(function(err){
     if (!err || !err.handled) stravaError(err);
   }).then(function(){ btn.disabled = false; });
-});
+}
+$("stravaMonthly").addEventListener("click", function(){ stravaPeriodFetch("monthly"); });
+$("stravaYearly").addEventListener("click", function(){ stravaPeriodFetch("yearly"); });
 
 
-/* ================= 整月 GPX 匯入（免費版） ================= */
+/* ================= 整月／整年 GPX 匯入（免費版） ================= */
 /* GPX_MONTH_START */
 function gpxTagText(text, tag){
   var m = text.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
@@ -2391,9 +2498,9 @@ function unzipGpxTexts(buf){
 }
 /* GPX_MONTH_END */
 
-$("gpxMonthInput").addEventListener("change", function(){
-  var files = Array.prototype.slice.call(this.files || []);
-  this.value = "";
+function gpxPeriodImport(input, targetMode){
+  var files = Array.prototype.slice.call(input.files || []);
+  input.value = "";
   if (!files.length) return;
   stravaMsg("正在解析 " + files.length + " 個檔案…");
   var jobs = files.map(function(f){
@@ -2414,30 +2521,50 @@ $("gpxMonthInput").addEventListener("change", function(){
     acts.sort(function(a, b){
       return String(a.start_date_local).localeCompare(String(b.start_date_local));
     });
+    var excluded = 0;
+    if (targetMode === "yearly"){
+      var yearCounts = {};
+      acts.forEach(function(a){ var yy = String(a.start_date_local || "").slice(0, 4); if (yy) yearCounts[yy] = (yearCounts[yy] || 0) + 1; });
+      var bestYear = Object.keys(yearCounts).sort(function(a, b){ return yearCounts[b] - yearCounts[a]; })[0];
+      var wantYear = parseInt($("yYear").value, 10);
+      var useYear = (wantYear && yearCounts[String(wantYear)]) ? wantYear : parseInt(bestYear, 10);
+      if (useYear){
+        var beforeN = acts.length;
+        acts = acts.filter(function(a){ return String(a.start_date_local || "").slice(0, 4) === String(useYear); });
+        excluded = beforeN - acts.length;
+        $("yYear").value = useYear;
+      }
+    }
+    if (state.mode !== targetMode) setMode(targetMode);
     state.monthActs = acts;
     state.monthTimeline = buildMonthTimeline(acts);
     state.monthRoutes = state.monthTimeline.filter(function(e){ return e.pts; });
     var first = acts[0].start_date_local || "";
     var y = +first.slice(0, 4), m = +first.slice(5, 7);
-    if (y && m){
+    if (targetMode === "yearly"){
+      state.monthLabel = y ? y + " 年度" : "GPX 年度";
+      if (y) $("yYear").value = y;
+    } else if (y && m){
       state.monthLabel = y + " 年 " + m + " 月";
       $("mMonth").value = y + "-" + pad2(m);
     } else state.monthLabel = "GPX 月報";
-    if (state.mode !== "monthly") setMode("monthly");
-    $("routeNote").textContent = "月報動畫：匯入 " + acts.length + " 趟 GPX，依日期一趟一趟疊上去（跑步／騎車不同色，可切換類型）。按預覽下方「播放動畫」看，存影片就是這段。";
+    $("routeNote").textContent = (targetMode === "yearly" ? "年度" : "月報") + "動畫：匯入 " + acts.length + " 趟 GPX，依日期一趟一趟疊上去（跑步／騎車不同色，可切換類型）" +
+      (excluded ? "；另有 " + excluded + " 趟不在這一年，已排除" : "") + "。按預覽下方「播放動畫」看，存影片就是這段。";
     applyMonthFilter();
-    status("整月 GPX 匯入好了，按播放動畫看一趟一趟疊上去。");
+    status((targetMode === "yearly" ? "整年" : "整月") + " GPX 匯入好了，按播放動畫看一趟一趟疊上去。");
   }).catch(function(err){
     stravaMsg("GPX 匯入失敗：" + (err && err.message ? err.message : "檔案讀取錯誤") + "。可以改選多個 .gpx 檔再試一次。");
   });
-});
+}
+$("gpxMonthInput").addEventListener("change", function(){ gpxPeriodImport(this, "monthly"); });
+$("gpxYearInput").addEventListener("change", function(){ gpxPeriodImport(this, "yearly"); });
 
 /* ================= 預覽播放動畫 ================= */
 var playRaf = null;
 $("playAnim").addEventListener("click", function(){
   var btn = this;
   if (playRaf){ cancelAnimationFrame(playRaf); playRaf = null; btn.textContent = "▶ 播放動畫"; render(); return; }
-  var isMonth = state.mode === "monthly" && state.monthTimeline.length;
+  var isMonth = isPeriodMode() && state.monthTimeline.length;
   var DURATION = isMonth ? monthAnimMs() : 3600;
   var start = null;
   btn.textContent = "■ 停止";
@@ -2462,7 +2589,7 @@ function downloadBlob(blob, filename){
 }
 function exportName(ext){
   var data = currentData();
-  var tag = state.mode === "daily" ? ($("dDate").value || "run") : ($("mMonth").value || "monthly");
+  var tag = state.mode === "daily" ? ($("dDate").value || "run") : state.mode === "yearly" ? ($("yYear").value || "yearly") : ($("mMonth").value || "monthly");
   return "LiveW_" + tag + "_" + fmtDist(data.dist) + "km." + ext;
 }
 $("savePng").addEventListener("click", function(){
@@ -2511,7 +2638,7 @@ $("saveVideo").addEventListener("click", function(){
     status("影片存好了（" + ext.toUpperCase() + "，約 " + Math.round(DURATION / 1000) + " 秒）。");
   };
   btn.disabled = true;
-  var isMonthVideo = state.mode === "monthly" && state.monthTimeline.length;
+  var isMonthVideo = isPeriodMode() && state.monthTimeline.length;
   var ANIM = isMonthVideo ? monthAnimMs() - 1400 : 3400;
   var DURATION = ANIM + 1400, start = null;
   drawArt(ctx, size[0], size[1], 0);
