@@ -8,7 +8,7 @@
 <title>Live W 跑圖工坊</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   :root{
@@ -369,6 +369,12 @@
     <div class="panel">
       <h2><span class="no">03</span> 版型</h2>
       <div class="layout-grid" id="layoutGrid"></div>
+      <div class="btn-row" style="margin-top:10px" role="group" aria-label="線繭海報線條顏色">
+        <span class="note" style="align-self:center">線繭海報</span>
+        <button class="chip" data-poster-color="mono" aria-pressed="true">黑線疊加</button>
+        <button class="chip" data-poster-color="color" aria-pressed="false">跑騎分色</button>
+      </div>
+      <p class="note">月報預設「線繭海報」：米白底、整月路線細線一趟一趟疊成線繭，底部公里數跟著跳。</p>
     </div>
 
     <!-- 主題色 -->
@@ -446,6 +452,7 @@ var THEMES = {
   mono:  { name:"純黑白",       bg:"#0d0d0f", panel:"rgba(12,12,14,0.72)",    ink:"#ffffff", sub:"rgba(255,255,255,0.72)", accent:"#ffffff", accent2:"#9ca3af", line:"rgba(255,255,255,0.4)", dark:true }
 };
 var LAYOUTS = [
+  { id:"poster",  name:"線繭海報" },
   { id:"frame",   name:"浮世繪框" },
   { id:"classic", name:"經典底部" },
   { id:"big",     name:"巨字距離" },
@@ -469,7 +476,7 @@ var DEMO_ROUTE = (function(){
 var state = {
   mode: "daily",
   ratio: "3:4",
-  layout: "frame",
+  layout: "frame", layoutTouched: false, posterColor: "mono",
   theme: "ukiyo",
   accentOverride: null,
   scene: "waves",
@@ -1367,19 +1374,103 @@ function layoutTicket(ctx, W, H, t, data, anim){
   drawBrand(ctx, W, H, t, pad, stubY + stubH * 0.95, "left");
 }
 
+
+/* 0. 線繭海報：米白底、細線疊加、底部巨字（月報預設） */
+function drawPosterRoutes(ctx, W, H, box, anim){
+  var lw = Math.max(0.7, W * 0.0019 * state.routeWidth);
+  ctx.save();
+  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = lw;
+  function colorFor(type){
+    if (state.posterColor !== "color") return "#141310";
+    return type === "ride" ? "#24587a" : "#a52a1c";
+  }
+  if (state.mode === "monthly" && state.monthTimeline.length){
+    var frame = monthFrame(anim);
+    var routes = frame.entries.filter(function(e){ return e.pts && e.pts.length >= 2; });
+    if (routes.length){
+      var minX=1,maxX=0,minY=1,maxY=0;
+      routes.forEach(function(r){ r.pts.forEach(function(pt){
+        minX=Math.min(minX,pt[0]); maxX=Math.max(maxX,pt[0]);
+        minY=Math.min(minY,pt[1]); maxY=Math.max(maxY,pt[1]);
+      });});
+      var bw=Math.max(maxX-minX,0.001), bh=Math.max(maxY-minY,0.001);
+      var sc=Math.min(box.w/bw, box.h/bh);
+      var ox=box.x+(box.w-bw*sc)/2, oy=box.y+(box.h-bh*sc)/2;
+      frame.entries.forEach(function(e, i){
+        if (!e.pts || e.pts.length < 2 || i > frame.completed) return;
+        var isCurrent = (i === frame.current);
+        if (i === frame.completed && !isCurrent && anim < 1) return;
+        var upto = isCurrent ? Math.max(2, Math.ceil(e.pts.length * frame.currentFrac)) : e.pts.length;
+        ctx.globalAlpha = isCurrent ? 0.9 : 0.55;
+        ctx.strokeStyle = colorFor(e.type);
+        ctx.beginPath();
+        for (var j=0;j<upto;j++){
+          var x=ox+(e.pts[j][0]-minX)*sc, y=oy+(e.pts[j][1]-minY)*sc;
+          if (j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+      return;
+    }
+  }
+  /* 單趟／範例：同一種細線 */
+  var px = routePixels(W, H, box);
+  if (px && px.length >= 2){
+    var total=0, segs=[], i;
+    for (i=1;i<px.length;i++){ var d=Math.hypot(px[i][0]-px[i-1][0],px[i][1]-px[i-1][1]); segs.push(d); total+=d; }
+    ctx.globalAlpha = 0.55; ctx.strokeStyle = colorFor("run");
+    tracePath(ctx, px, segs, total * clamp(anim,0,1));
+  }
+  ctx.restore();
+}
+function layoutPoster(ctx, W, H, t, data, anim){
+  ctx.fillStyle = "#ece7db"; ctx.fillRect(0, 0, W, H);
+  var pad = W * 0.055;
+  var year = "", mon = "";
+  var mv = state.mode === "monthly" ? $("mMonth").value : $("dDate").value;
+  if (mv){
+    var parts = mv.split("-");
+    year = parts[0];
+    mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+parts[1]||1)-1];
+  }
+  ctx.fillStyle = "#141310"; ctx.textBaseline = "alphabetic";
+  ctx.font = "900 " + W * 0.042 + "px \"Archivo Black\",\"Barlow Condensed\",sans-serif";
+  ctx.textAlign = "left"; ctx.fillText(year, pad, H * 0.055);
+  ctx.textAlign = "right"; ctx.fillText(mon, W - pad, H * 0.055);
+  var numZoneH = H * 0.20;
+  drawPosterRoutes(ctx, W, H,
+    { x: W*0.045, y: H*0.075, w: W*0.91, h: H - numZoneH - H*0.085 }, anim);
+  var dist = (state.mode === "monthly" && state.monthTimeline.length)
+    ? data.dist : data.dist * easeOut(clamp(anim,0,1));
+  var numTxt = dist >= 20 ? String(Math.round(dist)) : fmtDist(Math.round(dist*10)/10);
+  var baseY = H - H * 0.035;
+  ctx.textAlign = "left"; ctx.fillStyle = "#111110";
+  var size = fitFont(ctx, numTxt, "900", Math.min(W*0.40, numZoneH*1.02),
+                     "\"Archivo Black\",\"Barlow Condensed\",sans-serif", W*0.76);
+  ctx.save();
+  ctx.translate(pad, baseY); ctx.scale(1.12, 1);
+  ctx.fillText(numTxt, 0, 0);
+  var numW = ctx.measureText(numTxt).width * 1.12;
+  ctx.restore();
+  ctx.font = "900 " + Math.max(W*0.045, size*0.24) + "px \"Archivo Black\",\"Barlow Condensed\",sans-serif";
+  ctx.fillText("KM", pad + numW + W*0.025, baseY);
+}
+
 var LAYOUT_FN = {
-  frame: layoutFrame, classic: layoutClassic, big: layoutBig,
+  poster: layoutPoster, frame: layoutFrame, classic: layoutClassic, big: layoutBig,
   card: layoutCard, route: layoutRoute, minimal: layoutMinimal, ticket: layoutTicket
 };
 
 function drawArt(ctx, W, H, anim, layoutId){
   var t = theme();
   var data = currentData(anim);
-  drawBackground(ctx, W, H, t);
+  var lid = layoutId || state.layout;
+  if (lid !== "poster") drawBackground(ctx, W, H, t);
   ctx.save();
   ctx.globalAlpha = (state.mode === "monthly" && state.monthTimeline.length)
     ? 1 : 0.15 + 0.85 * easeOut(clamp(anim * 1.6, 0, 1));
-  (LAYOUT_FN[layoutId || state.layout] || layoutFrame)(ctx, W, H, t, data, anim);
+  (LAYOUT_FN[lid] || layoutFrame)(ctx, W, H, t, data, anim);
   ctx.restore();
 }
 </script>
@@ -1421,7 +1512,7 @@ function buildLayoutGrid(){
     label.textContent = L.name;
     btn.appendChild(c); btn.appendChild(label);
     btn.addEventListener("click", function(){
-      state.layout = L.id;
+      state.layout = L.id; state.layoutTouched = true;
       grid.querySelectorAll(".layout-btn").forEach(function(b){
         b.setAttribute("aria-pressed", b.dataset.layout === L.id ? "true" : "false");
       });
@@ -1444,6 +1535,16 @@ function updateThumbs(){
   });
 }
 function refresh(){ render(); scheduleThumbs(); }
+
+document.querySelectorAll("[data-poster-color]").forEach(function(b){
+  b.addEventListener("click", function(){
+    state.posterColor = b.dataset.posterColor;
+    document.querySelectorAll("[data-poster-color]").forEach(function(x){
+      x.setAttribute("aria-pressed", x.dataset.posterColor === state.posterColor ? "true" : "false");
+    });
+    refresh();
+  });
+});
 
 /* 主題色 */
 function buildThemeGrid(){
@@ -1485,6 +1586,13 @@ $("accentReset").addEventListener("click", function(){
 /* 模式與比例 */
 function setMode(mode){
   state.mode = mode;
+  if (!state.layoutTouched){
+    state.layout = mode === "monthly" ? "poster" : "frame";
+    var grid = $("layoutGrid");
+    if (grid) grid.querySelectorAll(".layout-btn").forEach(function(b){
+      b.setAttribute("aria-pressed", b.dataset.layout === state.layout ? "true" : "false");
+    });
+  }
   $("modeDaily").setAttribute("aria-pressed", mode === "daily" ? "true" : "false");
   $("modeMonthly").setAttribute("aria-pressed", mode === "monthly" ? "true" : "false");
   $("dailyForm").classList.toggle("hidden", mode !== "daily");
