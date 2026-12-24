@@ -294,7 +294,7 @@
             <input type="number" id="mDist" value="120" min="0" step="0.1" inputmode="decimal">
           </div>
           <div class="field">
-            <label for="mCount">跑步次數</label>
+            <label for="mCount">活動次數</label>
             <input type="number" id="mCount" value="16" min="0" inputmode="numeric">
           </div>
           <div class="field">
@@ -314,6 +314,10 @@
           <div class="field">
             <label>平均配速（自動計算）</label>
             <div class="pace-out"><b id="mPace">6'15"</b><small>/ 公里</small></div>
+          </div>
+          <div class="field">
+            <label for="mElev">本月總爬升（公尺，可留空）</label>
+            <input type="number" id="mElev" value="" min="0" inputmode="numeric" placeholder="例如 1200">
           </div>
           <div class="field wide">
             <label for="mNote">一句話（可留空）</label>
@@ -337,9 +341,16 @@
       </div>
       <div class="btn-row" style="margin-top:10px">
         <button class="btn primary" id="stravaLoad">讀取最近紀錄</button>
-        <button class="btn" id="stravaMonthly">本月跑步加總到月報</button>
+        <button class="btn" id="stravaMonthly">抓整月路線疊加到月報</button>
         <button class="chip hidden" id="stravaClear">清除 token</button>
       </div>
+      <div class="btn-row" style="margin-top:10px" role="group" aria-label="月報活動類型">
+        <span class="note" style="align-self:center">月報類型</span>
+        <button class="chip" data-month-filter="all" aria-pressed="true">跑＋騎</button>
+        <button class="chip" data-month-filter="run" aria-pressed="false">只跑步</button>
+        <button class="chip" data-month-filter="ride" aria-pressed="false">只騎車</button>
+      </div>
+      <p class="note">月報會抓該月每一趟跑步／騎車，把全部路線疊在同一張圖上（跑步、騎車不同色，疊越多越亮），總距離／次數／時間／爬升自動加總。月份在上方月報表單選。</p>
       <p class="note">token 只存在這台裝置的瀏覽器（localStorage），不會上傳到任何伺服器；讀紀錄時直接向 Strava 查詢。還沒有 token？到 <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">Strava API 設定頁</a> 建立應用程式，複製「Your Access Token」貼上。資料只供本人使用。Powered by Strava。</p>
       <p class="strava-msg hidden" id="stravaMsg" role="status" aria-live="polite"></p>
       <div class="activity-list" id="stravaList"></div>
@@ -457,6 +468,7 @@ var state = {
   photoZoom: 1, photoX: 0, photoY: 0,
   overlay: 0.35, blur: 0,
   route: DEMO_ROUTE, routeSource: "demo", routeAbsolute: false, routeWidth: 1,
+  monthRoutes: [], monthActs: [], monthFilter: "all", monthLabel: "",
   drawingRoute: false
 };
 
@@ -524,10 +536,11 @@ function currentData(){
   var mv = $("mMonth").value, mDate = "";
   if (mv){ var mp = mv.split("-"); mDate = mp[0] + " 年 " + (+mp[1]) + " 月"; }
   var mStats = [];
-  if (num("mCount") > 0) mStats.push({ label:"跑步次數", value: Math.round(num("mCount")) + " 次" });
+  if (num("mCount") > 0) mStats.push({ label:"活動次數", value: Math.round(num("mCount")) + " 次" });
   if (mSec > 0) mStats.push({ label:"總時間", value: fmtDuration(mSec) });
   if (mDist > 0 && mSec > 0) mStats.push({ label:"平均配速", value: fmtPace(mSec / mDist) + " /km" });
   if (num("mLongest") > 0) mStats.push({ label:"最長一次", value: fmtDist(num("mLongest")) + " km" });
+  if (num("mElev") > 0) mStats.push({ label:"總爬升", value: Math.round(num("mElev")) + " m" });
   return {
     title: $("mTitle").value.trim() || "月報",
     dateStr: mDate, dist: mDist, sec: mSec,
@@ -719,7 +732,67 @@ function routePixels(W, H, box){
   return out;
 }
 
+/* ---------- 月報路線疊加（整月每一趟疊同一張圖） ---------- */
+function monthRoutesFiltered(){
+  return state.monthRoutes.filter(function(r){
+    return state.monthFilter === "all" || r.type === state.monthFilter;
+  });
+}
+function drawMonthOverlay(ctx, W, H, box, t, progress){
+  var routes = monthRoutesFiltered();
+  if (!routes.length) return false;
+  /* 全部路線共用同一組正規化座標，等比例放進 box */
+  var minX=1,maxX=0,minY=1,maxY=0;
+  routes.forEach(function(r){ r.pts.forEach(function(pt){
+    minX=Math.min(minX,pt[0]); maxX=Math.max(maxX,pt[0]);
+    minY=Math.min(minY,pt[1]); maxY=Math.max(maxY,pt[1]);
+  });});
+  var bw=Math.max(maxX-minX,0.001), bh=Math.max(maxY-minY,0.001);
+  var sc=Math.min(box.w/bw, box.h/bh);
+  var ox=box.x+(box.w-bw*sc)/2, oy=box.y+(box.h-bh*sc)/2;
+  function px(pt){ return [ox+(pt[0]-minX)*sc, oy+(pt[1]-minY)*sc]; }
+  var show = Math.max(1, Math.ceil(routes.length * clamp(progress,0,1)));
+  var lw = W * 0.0062 * state.routeWidth;
+  ctx.save();
+  ctx.lineCap="round"; ctx.lineJoin="round";
+  if (t.dark) ctx.globalCompositeOperation = "lighter"; /* 暗底疊越多越亮 */
+  /* 兩趟：寬的低透明光暈 + 細的主線，半透明疊加成熱區 */
+  [{w:lw*3.2,a:0.10},{w:lw,a:0.55}].forEach(function(pass){
+    ctx.lineWidth = pass.w;
+    for (var i=0;i<show;i++){
+      var r=routes[i];
+      ctx.globalAlpha = pass.a;
+      ctx.strokeStyle = r.type==="ride" ? t.accent2 : t.accent;
+      ctx.beginPath();
+      r.pts.forEach(function(pt,j){ var q=px(pt); if(j===0)ctx.moveTo(q[0],q[1]); else ctx.lineTo(q[0],q[1]); });
+      ctx.stroke();
+    }
+  });
+  ctx.restore();
+  /* 圖例（兩種都有才顯示） */
+  var nRun=routes.filter(function(r){return r.type==="run";}).length;
+  var nRide=routes.length-nRun;
+  if (nRun && nRide && progress>=1){
+    ctx.save();
+    var fs=W*0.026, lx=box.x+W*0.01, ly=box.y+W*0.012;
+    ctx.font="600 "+fs+"px "+SANS; ctx.textBaseline="middle";
+    [["跑步 "+nRun+" 趟",t.accent],["騎車 "+nRide+" 趟",t.accent2]].forEach(function(it,i){
+      var y=ly+fs*0.7+i*fs*1.5;
+      ctx.fillStyle=t.panel; rr(ctx,lx-W*0.008,y-fs*0.62,ctx.measureText(it[0]).width+W*0.075,fs*1.24,fs*0.3); ctx.fill();
+      ctx.strokeStyle=it[1]; ctx.lineWidth=W*0.007; ctx.lineCap="round";
+      ctx.beginPath(); ctx.moveTo(lx+W*0.006,y); ctx.lineTo(lx+W*0.04,y); ctx.stroke();
+      ctx.fillStyle=t.ink; ctx.fillText(it[0],lx+W*0.052,y);
+    });
+    ctx.restore();
+  }
+  return true;
+}
+
 function drawRoute(ctx, W, H, box, t, progress){
+  if (state.mode === "monthly" && state.monthRoutes.length){
+    if (box.w < W * 0.05 || box.h < W * 0.05) return;
+    if (drawMonthOverlay(ctx, W, H, box, t, progress)) return;
+  }
   if (!state.routeAbsolute && (box.w < W * 0.05 || box.h < W * 0.05)) return;
   var px = routePixels(W, H, box);
   if (!px) return;
@@ -1528,6 +1601,7 @@ $("drawRouteBtn").addEventListener("click", function(){
 });
 $("clearRouteBtn").addEventListener("click", function(){
   state.route = null;
+  state.monthRoutes = []; state.monthActs = [];
   state.routeSource = "none";
   state.routeAbsolute = false;
   $("routeNote").textContent = "路線已清除。上傳 GPX 或手繪一條新的。";
@@ -1866,6 +1940,107 @@ $("stravaLoad").addEventListener("click", function(){
   }).then(function(){ btn.disabled = false; });
 });
 
+/* 活動類型：跑步（含越野/虛擬跑）或騎車（含虛擬/電輔/碎石/登山車） */
+function monthActType(act){
+  var t = act.sport_type || act.type || "";
+  if (t.indexOf("Run") >= 0) return "run";
+  if (t.indexOf("Ride") >= 0) return "ride";
+  return "";
+}
+/* 整月全部活動：per_page=100 分頁抓到不足一頁為止（上限 20 頁防失控） */
+function fetchStravaMonth(after, before){
+  var all = [], page = 1;
+  function next(){
+    return fetchStravaActivities("per_page=100&page=" + page + "&after=" + after + "&before=" + before)
+      .then(function(list){
+        list = Array.isArray(list) ? list : [];
+        all = all.concat(list);
+        if (list.length === 100 && page < 20){ page++; return next(); }
+        return all;
+      });
+  }
+  return next();
+}
+/* 全部路線共用同一地理範圍正規化：同一個地方的路線會疊在一起成熱區 */
+function buildMonthRoutes(acts){
+  var decoded = [];
+  acts.forEach(function(act){
+    var poly = act.map && act.map.summary_polyline;
+    if (!poly) return;
+    var raw = decodePolyline(poly);
+    if (raw.length >= 2) decoded.push({ type: act._type, raw: raw });
+  });
+  if (!decoded.length) return [];
+  var latSum = 0, n = 0;
+  decoded.forEach(function(d){ d.raw.forEach(function(pt){ latSum += pt[0]; n++; }); });
+  var kx = Math.cos((latSum / n) * Math.PI / 180);
+  var xs = [], ys = [];
+  decoded.forEach(function(d){ d.raw.forEach(function(pt){ xs.push(pt[1] * kx); ys.push(-pt[0]); }); });
+  /* 用 0.5%~99.5% 分位當範圍，少數遠處雜點不把整圖縮小；超出就夾到邊 */
+  function pct(arr, q){
+    var a = arr.slice().sort(function(x, y){ return x - y; });
+    return a[Math.min(a.length - 1, Math.max(0, Math.floor(q * a.length)))];
+  }
+  var minX = pct(xs, 0.005), maxX = pct(xs, 0.995);
+  var minY = pct(ys, 0.005), maxY = pct(ys, 0.995);
+  var spanX = Math.max(maxX - minX, 1e-9), spanY = Math.max(maxY - minY, 1e-9);
+  return decoded.map(function(d){
+    var step = Math.max(1, Math.floor(d.raw.length / 400));
+    var pts = [];
+    for (var i = 0; i < d.raw.length; i += step){
+      pts.push([clamp((d.raw[i][1] * kx - minX) / spanX, 0, 1),
+                clamp((-d.raw[i][0] - minY) / spanY, 0, 1)]);
+    }
+    var last = d.raw[d.raw.length - 1];
+    pts.push([clamp((last[1] * kx - minX) / spanX, 0, 1), clamp((-last[0] - minY) / spanY, 0, 1)]);
+    return { type: d.type, pts: pts };
+  });
+}
+/* 依目前類型切換，重算月報總量並重畫疊加圖 */
+function applyMonthFilter(){
+  var acts = state.monthActs.filter(function(a){
+    return state.monthFilter === "all" || a._type === state.monthFilter;
+  });
+  if (!acts.length) return;
+  var distKm = 0, sec = 0, longest = 0, elev = 0;
+  acts.forEach(function(act){
+    var d = (act.distance || 0) / 1000;
+    distKm += d;
+    sec += act.moving_time || act.elapsed_time || 0;
+    elev += act.total_elevation_gain || 0;
+    if (d > longest) longest = d;
+  });
+  $("mDist").value = distKm.toFixed(1);
+  $("mCount").value = acts.length;
+  $("mLongest").value = longest ? longest.toFixed(2) : "";
+  $("mElev").value = elev ? Math.round(elev) : "";
+  $("mH").value = Math.floor(sec / 3600);
+  $("mM").value = Math.floor(sec % 3600 / 60);
+  $("mS").value = sec % 60;
+  var kind = state.monthFilter === "run" ? "跑量" : state.monthFilter === "ride" ? "騎量" : "跑騎總量";
+  if (state.monthLabel) $("mTitle").value = state.monthLabel + kind;
+  updatePace();
+  refresh();
+  var drawn = monthRoutesFiltered().length;
+  stravaMsg(state.monthLabel + "共 " + acts.length + " 趟、" + distKm.toFixed(1) + " 公里、" +
+    fmtDuration(sec) + (elev ? "、爬升 " + Math.round(elev) + " m" : "") +
+    "，其中 " + drawn + " 趟有 GPS 路線，已全部疊在月報圖上。");
+}
+document.querySelectorAll("[data-month-filter]").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    state.monthFilter = btn.getAttribute("data-month-filter");
+    document.querySelectorAll("[data-month-filter]").forEach(function(b){
+      b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+    });
+    if (state.monthActs.length){
+      if (state.mode !== "monthly") setMode("monthly");
+      applyMonthFilter();
+    } else {
+      stravaMsg("先按「抓整月路線疊加到月報」，抓完就能切換跑步／騎車。");
+    }
+  });
+});
+
 $("stravaMonthly").addEventListener("click", function(){
   var btn = this;
   var mv = $("mMonth").value;
@@ -1878,35 +2053,24 @@ $("stravaMonthly").addEventListener("click", function(){
   var after = Math.floor(new Date(y, m - 1, 1).getTime() / 1000);
   var before = Math.floor(new Date(y, m, 1).getTime() / 1000);
   btn.disabled = true;
-  stravaMsg("正在加總 " + mv + " 的 Strava 跑步紀錄…");
-  fetchStravaActivities("per_page=100&after=" + after + "&before=" + before).then(function(list){
-    var runs = (Array.isArray(list) ? list : []).filter(function(act){
-      var t = act.sport_type || act.type || "";
-      return t.indexOf("Run") >= 0;
+  stravaMsg("正在抓 " + mv + " 整月的跑步／騎車紀錄…");
+  fetchStravaMonth(after, before).then(function(list){
+    var acts = list.filter(function(act){
+      act._type = monthActType(act);
+      return !!act._type;
     });
-    if (!runs.length){
-      stravaMsg(mv + " 在 Strava 裡沒有跑步紀錄，月報沒有更動。");
+    if (!acts.length){
+      stravaMsg(mv + " 在 Strava 裡沒有跑步／騎車紀錄，月報沒有更動。");
       return;
     }
-    var distKm = 0, sec = 0, longest = 0;
-    runs.forEach(function(act){
-      var d = (act.distance || 0) / 1000;
-      distKm += d;
-      sec += act.moving_time || act.elapsed_time || 0;
-      if (d > longest) longest = d;
-    });
+    state.monthActs = acts;
+    state.monthRoutes = buildMonthRoutes(acts);
+    state.monthLabel = y + " 年 " + m + " 月";
     if (state.mode !== "monthly") setMode("monthly");
-    $("mDist").value = distKm.toFixed(1);
-    $("mCount").value = runs.length;
-    $("mLongest").value = longest ? longest.toFixed(2) : "";
-    $("mH").value = Math.floor(sec / 3600);
-    $("mM").value = Math.floor(sec % 3600 / 60);
-    $("mS").value = sec % 60;
-    updatePace();
-    refresh();
-    stravaMsg(mv + " 共 " + runs.length + " 次跑步、" + distKm.toFixed(1) + " 公里、" +
-      fmtDuration(sec) + "，已帶入月報。");
-    status("Strava 本月加總完成。");
+    $("routeNote").textContent = "月報疊加圖：" + state.monthRoutes.length +
+      " 趟路線疊在同一張圖（跑步／騎車不同色）。切換上方「月報類型」可只看跑步或騎車。";
+    applyMonthFilter();
+    status("整月路線疊加完成。");
   }).catch(function(err){
     if (!err || !err.handled) stravaError(err);
   }).then(function(){ btn.disabled = false; });
