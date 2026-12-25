@@ -228,9 +228,16 @@
     <div class="stage">
       <canvas id="preview" width="810" height="1080"></canvas>
     </div>
-    <div class="btn-row" style="justify-content:center;margin-top:10px">
+    <div class="btn-row" style="justify-content:center;margin-top:10px;gap:8px;flex-wrap:wrap">
       <button class="btn primary" id="playAnim">▶ 播放動畫</button>
+      <div class="seg" role="group" aria-label="動畫時長">
+        <button data-animsec="15" aria-pressed="false">15 秒</button>
+        <button data-animsec="30" aria-pressed="true">30 秒</button>
+        <button data-animsec="60" aria-pressed="false">60 秒</button>
+      </div>
     </div>
+    <input type="range" id="animScrub" min="0" max="1000" value="0" step="1"
+      aria-label="動畫進度" style="width:100%;margin-top:8px;accent-color:#c93b2a">
     <p class="stage-hint" id="stageHint">拖曳照片移動位置，滾輪或雙指縮放。月報／年度按播放：一趟一趟路線疊上去，數字跟著累積。</p>
     <p id="status" role="status" aria-live="polite"></p>
   </section>
@@ -538,7 +545,7 @@ var state = {
   route: DEMO_ROUTE, routeSource: "demo", routeAbsolute: false, routeWidth: 1,
   monthRoutes: [], monthActs: [], monthTimeline: [], monthFilter: "all", monthLabel: "",
   periodData: { monthly: null, yearly: null },
-  drawingRoute: false
+  drawingRoute: false, animSec: 30, demoYear: false
 };
 
 function isPeriodMode(){ return state.mode === "monthly" || state.mode === "yearly"; }
@@ -613,16 +620,19 @@ function currentData(anim){
     var mv = $("mMonth").value;
     if (mv){ var mp = mv.split("-"); mDate = mp[0] + " 年 " + (+mp[1]) + " 月"; }
   }
-  var mCount = Math.round(num(pf + "Count")), mLongest = num(pf + "Longest"), mElev = num(pf + "Elev");
+  var mCount = Math.round(num(pf + "Count")), mLongest = num(pf + "Longest"), mElev = num(pf + "Elev"), mDays = 0;
+  if (state.monthTimeline.length && anim == null)
+    mDays = new Set(state.monthTimeline.map(function(e){ return e.dateStr; })).size;
   /* 月報動畫：數字一趟一趟累積，不是一開始就總量 */
   if (anim != null && anim < 1 && state.monthTimeline.length){
     var mf = monthFrame(anim);
     mDist = mf.dist; mSec = mf.sec; mCount = mf.count;
-    mLongest = mf.longest; mElev = mf.elev;
+    mLongest = mf.longest; mElev = mf.elev; mDays = mf.days;
     if (mf.dateStr) mDate = mf.dateStr;
   }
   var mStats = [];
   if (mCount > 0) mStats.push({ label:"活動次數", value: mCount + " 次" });
+  if (mDays > 0) mStats.push({ label:"運動天數", value: mDays + " 天" });
   if (mSec > 0) mStats.push({ label:"總時間", value: fmtDuration(mSec) });
   if (mDist > 0 && mSec > 0) mStats.push({ label:"平均配速", value: fmtPace(mSec / mDist) + " /km" });
   if (mLongest > 0) mStats.push({ label:"最長一次", value: fmtDist(mLongest) + " km" });
@@ -836,7 +846,7 @@ function monthFrame(progress){
   var tl = monthTimelineFiltered();
   var N = tl.length;
   var f = { entries: tl, total: N, completed: 0, current: -1, currentFrac: 0,
-            count: 0, dist: 0, sec: 0, elev: 0, longest: 0, dateStr: "" };
+            count: 0, dist: 0, sec: 0, elev: 0, longest: 0, dateStr: "", days: 0 };
   if (!N) return f;
   var p = clamp(progress, 0, 1);
   if (p >= 1){
@@ -846,12 +856,13 @@ function monthFrame(progress){
       if (e.distKm > f.longest) f.longest = e.distKm;
     });
     f.dateStr = tl[N - 1].dateStr;
+    f.days = new Set(tl.map(function(e){ return e.dateStr; })).size;
     return f;
   }
   var scaled = p * N;
   var idx = Math.min(N - 1, Math.floor(scaled));
   var frac = scaled - idx;
-  var drawFrac = clamp(frac / 0.7, 0, 1);
+  var drawFrac = clamp(frac / 0.85, 0, 1);
   f.completed = idx; f.current = idx; f.currentFrac = drawFrac;
   f.count = idx + 1;
   for (var i = 0; i < idx; i++){
@@ -864,13 +875,12 @@ function monthFrame(progress){
   f.elev += cur.elev * easeOut(drawFrac);
   if (cur.distKm > f.longest && drawFrac > 0.5) f.longest = cur.distKm;
   f.dateStr = cur.dateStr;
+  f.days = new Set(tl.slice(0, idx + 1).map(function(e){ return e.dateStr; })).size;
   return f;
 }
 function monthAnimMs(){
-  var n = monthTimelineFiltered().length;
-  if (!n) return 4200;
-  var per = n > 120 ? 130 : n > 60 ? 200 : n > 30 ? 340 : 550;
-  return clamp(n * per + 1400, 3600, 30000);
+  if (!monthTimelineFiltered().length) return 4200;
+  return (state.animSec || 30) * 1000;
 }
 function drawMonthOverlay(ctx, W, H, box, t, progress){
   var frame = monthFrame(progress);
@@ -1465,14 +1475,24 @@ function drawPosterRoutes(ctx, W, H, box, anim){
         var isCurrent = (i === frame.current);
         if (i === frame.completed && !isCurrent && anim < 1) return;
         var upto = isCurrent ? Math.max(2, Math.ceil(e.pts.length * frame.currentFrac)) : e.pts.length;
-        ctx.globalAlpha = isCurrent ? 0.9 : 0.55;
-        ctx.strokeStyle = colorFor(e.type);
+        var age = frame.completed > 0 ? i / frame.completed : 1;
+        ctx.globalAlpha = isCurrent ? 0.95 : 0.30 + 0.35 * age;
+        ctx.strokeStyle = isCurrent ? "#c93b2a" : colorFor(e.type);
+        ctx.lineWidth = isCurrent ? lw * 3.4 : lw;
         ctx.beginPath();
+        var hx = 0, hy = 0;
         for (var j=0;j<upto;j++){
           var x=ox+(e.pts[j][0]-minX)*sc, y=oy+(e.pts[j][1]-minY)*sc;
+          hx = x; hy = y;
           if (j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
         }
         ctx.stroke();
+        if (isCurrent){
+          ctx.globalAlpha = 1; ctx.fillStyle = "#c93b2a";
+          ctx.beginPath(); ctx.arc(hx, hy, lw * 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#ece7db"; ctx.lineWidth = lw * 1.4; ctx.stroke();
+        }
+        ctx.lineWidth = lw;
       });
       ctx.restore();
       return;
@@ -1502,6 +1522,17 @@ function layoutPoster(ctx, W, H, t, data, anim){
       year = parts[0];
       mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+parts[1]||1)-1];
     }
+  }
+  if (isPeriodMode() && state.monthTimeline.length && anim != null && anim < 1){
+    var mf2 = monthFrame(anim);
+    ctx.fillStyle = "#c93b2a"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.font = "700 " + W * 0.034 + "px sans-serif";
+    var label = mf2.dateStr + " · " + mf2.count + "/" + mf2.total + " 趟";
+    var tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(236,231,219,0.92)";
+    rr(ctx, W/2 - tw/2 - W*0.02, H*0.062, tw + W*0.04, W*0.052, W*0.026); ctx.fill();
+    ctx.fillStyle = "#c93b2a";
+    ctx.fillText(label, W / 2, H * 0.062 + W * 0.039);
   }
   ctx.fillStyle = "#141310"; ctx.textBaseline = "alphabetic";
   ctx.font = "900 " + W * 0.042 + "px \"Archivo Black\",\"Barlow Condensed\",sans-serif";
@@ -2560,22 +2591,50 @@ $("gpxMonthInput").addEventListener("change", function(){ gpxPeriodImport(this, 
 $("gpxYearInput").addEventListener("change", function(){ gpxPeriodImport(this, "yearly"); });
 
 /* ================= 預覽播放動畫 ================= */
-var playRaf = null;
-$("playAnim").addEventListener("click", function(){
-  var btn = this;
-  if (playRaf){ cancelAnimationFrame(playRaf); playRaf = null; btn.textContent = "▶ 播放動畫"; render(); return; }
-  var isMonth = isPeriodMode() && state.monthTimeline.length;
-  var DURATION = isMonth ? monthAnimMs() : 3600;
-  var start = null;
-  btn.textContent = "■ 停止";
+var playRaf = null, playProgress = 0, playStartTs = null, playBase = 0;
+function animDuration(){
+  return (isPeriodMode() && state.monthTimeline.length) ? monthAnimMs() : 3600;
+}
+function drawAnimFrame(p){
+  playProgress = clamp(p, 0, 1);
+  drawArt(pctx, preview.width, preview.height, playProgress);
+  var sc = $("animScrub"); if (sc) sc.value = Math.round(playProgress * 1000);
+}
+function stopAnim(btnLabel){
+  if (playRaf) cancelAnimationFrame(playRaf);
+  playRaf = null; playStartTs = null;
+  if (btnLabel) $("playAnim").textContent = btnLabel;
+}
+function startAnim(from){
+  stopAnim();
+  playBase = (from == null ? (playProgress >= 1 ? 0 : playProgress) : from);
+  var DURATION = animDuration();
+  $("playAnim").textContent = "⏸ 暫停";
   function frame(ts){
-    if (!start) start = ts;
-    var p = clamp((ts - start) / DURATION, 0, 1);
-    drawArt(pctx, preview.width, preview.height, p);
-    if (p < 1){ playRaf = requestAnimationFrame(frame); }
-    else { playRaf = null; btn.textContent = "▶ 再播一次"; drawArt(pctx, preview.width, preview.height, 1); }
+    if (playStartTs == null) playStartTs = ts;
+    var p = playBase + (ts - playStartTs) / DURATION;
+    if (p >= 1){ drawAnimFrame(1); stopAnim("▶ 再播一次"); return; }
+    drawAnimFrame(p);
+    playRaf = requestAnimationFrame(frame);
   }
   playRaf = requestAnimationFrame(frame);
+}
+$("playAnim").addEventListener("click", function(){
+  if (playRaf){ stopAnim("▶ 繼續播放"); return; }
+  startAnim();
+});
+$("animScrub").addEventListener("input", function(){
+  stopAnim(playProgress >= 1 ? "▶ 再播一次" : "▶ 繼續播放");
+  drawAnimFrame(this.value / 1000);
+});
+document.querySelectorAll("[data-animsec]").forEach(function(b){
+  b.addEventListener("click", function(){
+    state.animSec = +b.getAttribute("data-animsec");
+    document.querySelectorAll("[data-animsec]").forEach(function(x){
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+    if (playRaf) startAnim(playProgress);
+  });
 });
 
 /* ================= 匯出 ================= */
@@ -2639,7 +2698,7 @@ $("saveVideo").addEventListener("click", function(){
   };
   btn.disabled = true;
   var isMonthVideo = isPeriodMode() && state.monthTimeline.length;
-  var ANIM = isMonthVideo ? monthAnimMs() - 1400 : 3400;
+  var ANIM = isMonthVideo ? monthAnimMs() : 3400;
   var DURATION = ANIM + 1400, start = null;
   drawArt(ctx, size[0], size[1], 0);
   rec.start(200);
@@ -2655,12 +2714,76 @@ $("saveVideo").addEventListener("click", function(){
   requestAnimationFrame(frame);
 });
 
+
+/* ================= 示範整年（開頁就看疊加） ================= */
+function buildDemoYear(){
+  var seed = 20261225;
+  function rnd(){ seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  var acts = [], baseLat = 24.055, baseLng = 120.435;
+  var centers = [[0,0],[0.02,0.014],[-0.016,0.022],[0.012,-0.02],[-0.022,-0.01],[0.03,-0.006],[-0.004,-0.03],[0.034,0.02]];
+  for (var m = 0; m < 12; m++){
+    var perMonth = 9 + Math.floor(rnd() * 5);
+    for (var k = 0; k < perMonth; k++){
+      var day = 1 + Math.floor(rnd() * 27);
+      var ride = rnd() < 0.18;
+      var c = centers[Math.floor(rnd() * centers.length)];
+      var cx = baseLat + c[0] + (rnd() - 0.5) * 0.01;
+      var cy = baseLng + c[1] + (rnd() - 0.5) * 0.01;
+      var R = (ride ? 0.030 : 0.011) * (0.75 + rnd() * 0.7);
+      var wp = [], nw = 7 + Math.floor(rnd() * 5), a0 = rnd() * 6.28;
+      for (var w2 = 0; w2 < nw; w2++){
+        var ang = a0 + w2 / nw * Math.PI * 2;
+        var rad = R * (0.55 + rnd() * 0.75);
+        wp.push([cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad * 1.25]);
+      }
+      var pts = [];
+      for (var w3 = 0; w3 < nw; w3++){
+        var p0 = wp[(w3 + nw - 1) % nw], p1 = wp[w3], p2 = wp[(w3 + 1) % nw], p3 = wp[(w3 + 2) % nw];
+        for (var st = 0; st < 9; st++){
+          var tt = st / 9, t2 = tt * tt, t3 = t2 * tt;
+          pts.push([
+            0.5 * ((2*p1[0]) + (-p0[0]+p2[0])*tt + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2 + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
+            0.5 * ((2*p1[1]) + (-p0[1]+p2[1])*tt + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)
+          ]);
+        }
+      }
+      pts.push(pts[0].slice());
+      var distKm = ride ? 28 + rnd() * 45 : 6 + rnd() * 16;
+      acts.push({
+        start_date_local: "2026-" + pad2(m + 1) + "-" + pad2(day) + "T06:30:00",
+        type: ride ? "Ride" : "Run", _type: ride ? "ride" : "run", distance: distKm * 1000,
+        moving_time: Math.round(distKm * (ride ? 150 : 340)),
+        total_elevation_gain: Math.round(20 + rnd() * 180), _raw: pts
+      });
+    }
+  }
+  acts.sort(function(a, b){ return a.start_date_local.localeCompare(b.start_date_local); });
+  return acts;
+}
+function loadDemoYear(){
+  var acts = buildDemoYear();
+  var tot = acts.reduce(function(a, x){ return a + x.distance / 1000; }, 0);
+  var sec = acts.reduce(function(a, x){ return a + x.moving_time; }, 0);
+  $("yDist").value = Math.round(tot * 10) / 10;
+  $("yCount").value = acts.length;
+  $("yLongest").value = Math.round(Math.max.apply(null, acts.map(function(x){ return x.distance / 1000; })) * 10) / 10;
+  $("yElev").value = acts.reduce(function(a, x){ return a + x.total_elevation_gain; }, 0);
+  $("yH").value = Math.floor(sec / 3600); $("yM").value = Math.floor(sec % 3600 / 60); $("yS").value = sec % 60;
+  state.demoYear = true;
+  state.periodData.yearly = { acts: acts, timeline: buildMonthTimeline(acts),
+    routes: [], filter: "all", label: "示範整年" };
+  setMode("yearly");
+  status("示範整年 " + acts.length + " 趟：每趟路線依日期一趟一趟畫出來疊上去，公里數跟著累加。匯入你的 GPX 就換成你的。");
+  setTimeout(function(){ startAnim(0); }, 350);
+}
+
 /* ================= 初始化 ================= */
 buildLayoutGrid();
 buildThemeGrid();
 setSceneChips();
 updatePace();
 setRatio("3:4");
+loadDemoYear();
 if (document.fonts && document.fonts.ready){
   document.fonts.ready.then(function(){ refresh(); });
 }
